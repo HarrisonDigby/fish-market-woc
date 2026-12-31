@@ -21,3 +21,13 @@
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | F05_v1 | F05 | Carp | 35.00 | 2024-01-01 | 2024-07-05 | false |
 | F05_v2 | F05 | Carp | 15.00 | 2024-07-06 | null | true |
+
+## 004 — Bronze Layout, Ingestion Tooling & Watermark Strategy
+- **Date:** 2026-12-31
+- **Storage & Layout:** Land all raw data in ADLS Gen2 (`stwocharrison`, container `bronze`) using Hive-style date partitions:
+  - Files: `bronze/files/<source>/ingest_date=YYYY-MM-DD/<filename>`
+  - API: `bronze/api/<endpoint>/ingest_date=YYYY-MM-DD/<filename>`
+  - Control state & run logs: `bronze/_state/` and `bronze/_reports/`
+- **Tool Choice:** Python script (`requests`, `tenacity`, `azure-storage-file-datalake`) authenticating via Entra ID (`DefaultAzureCredential`, no stored account keys). Chosen over Azure Data Factory because the local mock API (`localhost:8000`) is unreachable from cloud-hosted ADF without a self-hosted integration runtime, while still landing directly in ADLS Gen2 for Databricks in Module 5.
+- **Metadata & Idempotency:** Raw files are uploaded untouched alongside a `.metadata.json` sidecar (`source_file`, `sha256_checksum`, `ingested_at`, `batch_id`). Files are deduplicated via a SHA-256 manifest in `bronze/_state/file_manifest.json`; API snapshot endpoints (`/fish`, `/prices`) overwrite their daily partition.
+- **Watermark Strategy:** The latest `posted_at` timestamp for `/reviews` is stored in `bronze/_state/reviews_watermark.json` and updated only after all pages are fetched and uploaded to ADLS, preventing data loss if a run fails mid-pagination.
